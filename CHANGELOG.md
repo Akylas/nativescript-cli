@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [9.2.4](https://github.com/farfromrefug/nativescript-cli/compare/v9.2.3...v9.2.4) (2026-10-26)
+
+
+### Bug Fixes
+
+* ios fix for copying plugin Resources ([a4fcb82](https://github.com/farfromrefug/nativescript-cli/commit/a4fcb821c69ca04e582a97a8360587e459bc12fa))
+
 ### [9.2.3](https://github.com/farfromrefug/nativescript-cli/compare/v9.2.2...v9.2.3) (2026-10-21)
 
 
