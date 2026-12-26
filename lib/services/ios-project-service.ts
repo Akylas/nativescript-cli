@@ -1879,11 +1879,10 @@ export class IOSProjectService
 		// plugin must not be able to dictate a setting the app has chosen.
 		// A Mac Catalyst build merges App_Resources/Catalyst/build.xcconfig first,
 		// so it overrides the iOS one it otherwise shares.
-		if (
-			this.$mobileHelper.isCatalystPlatform(
-				this.$options.platformOverride ?? "",
-			)
-		) {
+		const isCatalyst = this.$mobileHelper.isCatalystPlatform(
+			this.$options.platformOverride ?? "",
+		);
+		if (isCatalyst) {
 			const catalystXcconfigPath = path.join(
 				projectData.appResourcesDirectoryPath,
 				this.$devicePlatformsConstants.Catalyst,
@@ -1925,6 +1924,34 @@ export class IOSProjectService
 				for (const pluginsXcconfigFilePath of pluginsXcconfigFilePaths) {
 					await this.$xcconfigService.mergeFiles(
 						pluginXcconfigFilePath,
+						pluginsXcconfigFilePath,
+					);
+				}
+			}
+		}
+
+		// Xcode does not export IPHONEOS_DEPLOYMENT_TARGET to the linker on a Catalyst
+		// build, and the runtime's metadata generator needs one of the two. The CLI
+		// passes them on the command line, but a build that does not go through it
+		// (fastlane's gym) would otherwise crash the generator with a KeyError.
+		if (isCatalyst) {
+			for (const pluginsXcconfigFilePath of pluginsXcconfigFilePaths) {
+				const deploymentTarget = this.$xcconfigService.readPropertyValue(
+					pluginsXcconfigFilePath,
+					"IPHONEOS_DEPLOYMENT_TARGET",
+				);
+				if (deploymentTarget) {
+					const tempDir = await this.$tempService.mkdirSync("catalyst-target");
+					const tempXcconfigPath = path.join(
+						tempDir,
+						"set-catalyst-deployment-target.xcconfig",
+					);
+					this.$fs.writeFile(
+						tempXcconfigPath,
+						`MACCATALYST_DEPLOYMENT_TARGET = ${deploymentTarget}${EOL}`,
+					);
+					await this.$xcconfigService.mergeFiles(
+						tempXcconfigPath,
 						pluginsXcconfigFilePath,
 					);
 				}
