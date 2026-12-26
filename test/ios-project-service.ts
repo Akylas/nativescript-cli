@@ -21,6 +21,7 @@ import { LogFilter } from "../lib/common/mobile/log-filter";
 import { LoggingLevels } from "../lib/common/mobile/logging-levels";
 import { DeviceDiscovery } from "../lib/common/mobile/mobile-core/device-discovery";
 import { IOSDeviceDiscovery } from "../lib/common/mobile/mobile-core/ios-device-discovery";
+import { MacCatalystDeviceDiscovery } from "../lib/common/mobile/mobile-core/mac-catalyst-discovery";
 import { AndroidDeviceDiscovery } from "../lib/common/mobile/mobile-core/android-device-discovery";
 import { Utils } from "../lib/common/utils";
 import { CocoaPodsService } from "../lib/services/cocoapods-service";
@@ -125,6 +126,10 @@ function createTestInjector(
 	testInjector.register("devicePlatformsConstants", DevicePlatformsConstants);
 	testInjector.register("devicesService", DevicesService);
 	testInjector.register("iOSDeviceDiscovery", IOSDeviceDiscovery);
+	testInjector.register(
+		"macCatalystDeviceDiscovery",
+		MacCatalystDeviceDiscovery,
+	);
 	testInjector.register("iOSSimulatorDiscovery", IOSSimulatorDiscoveryMock);
 	testInjector.register("iOSSimResolver", {});
 	testInjector.register("androidDeviceDiscovery", AndroidDeviceDiscovery);
@@ -1389,6 +1394,85 @@ describeOnMacOS("Merge Project XCConfig files", () => {
 				CODE_SIGN_ENTITLEMENTS: expectedEntitlementsFile,
 			};
 			assertPropertyValues(expected, destinationFilePath, testInjector);
+		});
+	});
+
+	describe("MACCATALYST_DEPLOYMENT_TARGET", () => {
+		const catalystXcconfigPath = () =>
+			join(
+				projectData.appResourcesDirectoryPath,
+				"Catalyst",
+				BUILD_XCCONFIG_FILE_NAME,
+			);
+
+		// a Catalyst build has its own platform folder, resolved once the override is set
+		const catalystPluginsXcconfigFilePaths = () =>
+			xcconfigService.getPluginsXcconfigFilePaths(
+				iOSProjectService.getPlatformData(projectData).projectRoot,
+			);
+
+		it("is written from the Catalyst build.xcconfig for a Catalyst build", async () => {
+			fs.writeFile(
+				appResourcesXcconfigPath,
+				`IPHONEOS_DEPLOYMENT_TARGET = 15.0${EOL}`,
+			);
+			fs.writeFile(
+				catalystXcconfigPath(),
+				`IPHONEOS_DEPLOYMENT_TARGET = 17.0${EOL}`,
+			);
+			testInjector.resolve("options").platformOverride = "catalyst";
+
+			await (<any>iOSProjectService).mergeProjectXcconfigFiles(projectData);
+
+			_.each(catalystPluginsXcconfigFilePaths(), (destinationFilePath) => {
+				assertPropertyValues(
+					{
+						IPHONEOS_DEPLOYMENT_TARGET: "17.0",
+						MACCATALYST_DEPLOYMENT_TARGET: "17.0",
+					},
+					destinationFilePath,
+					testInjector,
+				);
+			});
+		});
+
+		it("falls back to the iOS build.xcconfig when there is no Catalyst one", async () => {
+			fs.writeFile(
+				appResourcesXcconfigPath,
+				`IPHONEOS_DEPLOYMENT_TARGET = 15.0${EOL}`,
+			);
+			testInjector.resolve("options").platformOverride = "catalyst";
+
+			await (<any>iOSProjectService).mergeProjectXcconfigFiles(projectData);
+
+			_.each(catalystPluginsXcconfigFilePaths(), (destinationFilePath) => {
+				assertPropertyValues(
+					{ MACCATALYST_DEPLOYMENT_TARGET: "15.0" },
+					destinationFilePath,
+					testInjector,
+				);
+			});
+		});
+
+		it("is not written for an iOS build", async () => {
+			fs.writeFile(
+				appResourcesXcconfigPath,
+				`IPHONEOS_DEPLOYMENT_TARGET = 17.0${EOL}`,
+			);
+
+			await (<any>iOSProjectService).mergeProjectXcconfigFiles(projectData);
+
+			_.each(
+				xcconfigService.getPluginsXcconfigFilePaths(projectRoot),
+				(destinationFilePath) => {
+					assert.isNull(
+						xcconfigService.readPropertyValue(
+							destinationFilePath,
+							"MACCATALYST_DEPLOYMENT_TARGET",
+						),
+					);
+				},
+			);
 		});
 	});
 
